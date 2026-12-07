@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CYBER-LAB // TACTICAL COMMAND CENTER</title>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Courier New', monospace; }
+    body {
+      background: #03080c; color: #00ffcc; min-height: 100vh;
+      background-image: radial-gradient(#00ffcc12 1px, transparent 1px);
+      background-size: 20px 20px;
+      display: flex; flex-direction: column; align-items: center; padding: 12px;
+    }
+
+    /* BOOT & LOGIN OVERLAY */
+    #loginGate {
+      position: fixed; inset: 0; background: #020609; z-index: 999;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 20px;
+    }
+    .login-box {
+      width: 100%; max-width: 420px; border: 1px solid #00ffcc66;
+      background: #061017; border-radius: 10px; padding: 22px;
+      box-shadow: 0 0 35px #00ffcc22;
+    }
+    .boot-logs {
+      font-size: 0.72rem; color: #5ce1e6; min-height: 85px; margin-bottom: 14px;
+      border-bottom: 1px dashed #00ffcc33; padding-bottom: 10px; line-height: 1.4;
+    }
+    .login-box h2 { font-size: 1.1rem; text-align: center; margin-bottom: 14px; letter-spacing: 2px; }
+    .login-box input {
+      width: 100%; padding: 11px; margin-bottom: 10px; background: #02070b;
+      border: 1px solid #00ffcc55; color: #fff; border-radius: 6px; font-size: 0.9rem;
+    }
+    .login-box button {
+      width: 100%; padding: 12px; background: #00ffcc; color: #02080c;
+      border: none; border-radius: 6px; font-weight: bold; font-size: 0.95rem;
+      cursor: pointer; letter-spacing: 1px;
+    }
+    .login-hint { font-size: 0.7rem; color: #5f9ea0; text-align: center; margin-top: 8px; }
+    .login-err { color: #ff3b6b; font-size: 0.78rem; text-align: center; margin-top: 8px; display: none; }
+
+    /* ADMIN WELCOME ANIMATION */
+    #welcomeSplash {
+      position: fixed; inset: 0; background: #020609; z-index: 998;
+      display: none; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; padding: 20px;
+    }
+    .glitch-title {
+      font-size: 1.6rem; font-weight: bold; color: #00ffcc;
+      text-shadow: 2px 0 #ff3b6b, -2px 0 #0088ff;
+      letter-spacing: 3px; animation: pulse 0.4s infinite alternate;
+    }
+    @keyframes pulse { from { transform: scale(0.98); } to { transform: scale(1.02); } }
+
+    /* STEALTH BLACKOUT SCREEN */
+    #stealthScreen {
+      position: fixed; inset: 0; background: #000; z-index: 990;
+      display: none; flex-direction: column; align-items: center; justify-content: center;
+      color: #222; user-select: none;
+    }
+    #stealthClock { font-size: 2.4rem; color: #1c1c1c; letter-spacing: 3px; }
+    #stealthUnlock {
+      margin-top: 30px; background: transparent; border: 1px solid #181818;
+      color: #252525; padding: 8px 16px; border-radius: 6px; font-size: 0.75rem;
+    }
+
+    /* MAIN DASHBOARD */
+    .container {
+      width: 100%; max-width: 780px; border: 1px solid #00ffcc44;
+      background: #060f16; border-radius: 10px; padding: 14px;
+      box-shadow: 0 0 30px #00ffcc15; display: none;
+    }
+    .top-bar {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 8px; border-bottom: 1px solid #00ffcc33; padding-bottom: 10px; margin-bottom: 12px;
+    }
+    .top-bar h1 { font-size: 1rem; letter-spacing: 1.5px; }
+    .top-actions { display: flex; gap: 6px; align-items: center; }
+    .badge {
+      font-size: 0.7rem; padding: 4px 8px; border-radius: 4px;
+      background: #ff3b6b22; border: 1px solid #ff3b6b; color: #ff3b6b;
+    }
+    .badge.ready { background: #00ffcc22; border-color: #00ffcc; color: #00ffcc; }
+
+    /* CAMERA HUD */
+    .cam-wrap {
+      position: relative; width: 100%; background: #000;
+      border: 1px solid #00ffcc55; border-radius: 8px; overflow: hidden;
+      min-height: 240px; display: flex; align-items: center; justify-content: center;
+    }
+    video { width: 100%; height: auto; display: block; transition: filter 0.3s; }
+    canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
+    .hud-top {
+      position: absolute; top: 8px; left: 10px; right: 10px;
+      display: flex; justify-content: space-between; font-size: 0.72rem;
+      color: #00ffcc; text-shadow: 0 0 6px #000; pointer-events: none;
+    }
+    .hud-bottom {
+      position: absolute; bottom: 8px; left: 10px; right: 10px;
+      display: flex; justify-content: space-between; font-size: 0.72rem;
+      background: rgba(0, 0, 0, 0.65); padding: 4px 8px; border-radius: 4px;
+      color: #7ce8ff; pointer-events: none;
+    }
+    .alert-banner {
+      position: absolute; top: 36px; left: 50%; transform: translateX(-50%);
+      background: #ff003c; color: #fff; padding: 5px 14px; font-weight: bold;
+      font-size: 0.78rem; border-radius: 4px; display: none;
+      box-shadow: 0 0 15px #ff003c;
+    }
+
+    /* FILTERS */
+    .filter-normal { filter: none; }
+    .filter-night { filter: brightness(1.4) contrast(1.5) sepia(1) hue-rotate(70deg) saturate(3.2); }
+    .filter-thermal { filter: invert(1) hue-rotate(180deg) saturate(4) contrast(1.4); }
+    .filter-xray { filter: grayscale(1) invert(1) contrast(2); }
+
+    /* BUTTON GRIDS */
+    .btn-grid {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 10px;
+    }
+    @media (min-width: 600px) { .btn-grid { grid-template-columns: repeat(4, 1fr); } }
+    button.ctrl {
+      padding: 10px 6px; border: 1px solid #00ffcc55; background: #0b1b24;
+      color: #00ffcc; border-radius: 6px; font-weight: bold; font-size: 0.75rem;
+      cursor: pointer;
+    }
+    button.ctrl.primary { background: #00ffcc; color: #02080c; border: none; }
+    button.ctrl.active-red { background: #ff3b6b; color: #fff; border-color: #ff3b6b; }
+    button.ctrl.active-cyan { background: #00ffcc33; border-color: #00ffcc; }
+
+    .vision-bar { display: flex; gap: 6px; margin-top: 8px; }
+    .vision-bar button { flex: 1; padding: 7px 4px; font-size: 0.7rem; }
+
+    /* INTEL CARDS (ACTIVITY + GPS + TELEMETRY) */
+    .intel-grid {
+      display: grid; grid-template-columns: 1fr; gap: 10px; margin-top: 12px;
+    }
+    @media (min-width: 600px) { .intel-grid { grid-template-columns: 1fr 1fr; } }
+    .intel-card {
+      background: #040a0f; border: 1px solid #00ffcc33; border-radius: 8px; padding: 10px;
+      font-size: 0.78rem; line-height: 1.5;
+    }
+    .intel-title { color: #ff3b6b; font-weight: bold; font-size: 0.8rem; margin-bottom: 5px; }
+    .intel-title.cyan { color: #00ffcc; }
+    .map-link {
+      display: inline-block; margin-top: 6px; padding: 4px 8px; background: #00ffcc22;
+      border: 1px solid #00ffcc66; color: #00ffcc; text-decoration: none; border-radius: 4px;
+      font-size: 0.72rem;
+    }
+
+    /* QR BOX */
+    .qr-banner {
+      margin-top: 10px; padding: 8px 10px; background: #0b1f29; border: 1px solid #00ffcc;
+      border-radius: 6px; font-size: 0.78rem; display: none; word-break: break-all;
+    }
+
+    /* EVIDENCE VAULT */
+    .vault-head {
+      display: flex; justify-content: space-between; align-items: center;
+      margin: 14px 0 8px; font-size: 0.82rem; color: #ff3b6b; font-weight: bold;
+    }
+    .vault {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+      gap: 10px; max-height: 340px; overflow-y: auto;
+    }
+    .snap-card {
+      background: #03070b; border: 1px solid #00ffcc44; border-radius: 6px; padding: 6px;
+    }
+    .snap-card img { width: 100%; border-radius: 4px; display: block; }
+    .snap-meta { font-size: 0.66rem; color: #88c9c9; margin: 5px 0; line-height: 1.3; }
+    .snap-actions { display: flex; gap: 4px; }
+    .snap-actions a, .snap-actions button {
+      flex: 1; text-align: center; background: #00ffcc22; color: #00ffcc;
+      text-decoration: none; font-size: 0.66rem; padding: 5px 2px; border-radius: 4px;
+      border: 1px solid #00ffcc55; cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 1. BOOT & LOGIN GATE -->
+  <div id="loginGate">
+    <div class="login-box">
+      <div class="boot-logs" id="bootLogs"></div>
+      <h2>🔐 CYBER-LAB ACCESS</h2>
+      <input type="text" id="loginUser" placeholder="Username (e.g. boss)" autocomplete="off" />
+      <input type="password" id="loginPass" placeholder="Password" />
+      <button onclick="attemptLogin()">INITIALIZE LAB</button>
+      <div class="login-err" id="loginErr">ACCESS DENIED // INVALID CREDENTIALS</div>
+      <div class="login-hint">Default ID: <b>boss</b> | Pass: <b>1234</b></div>
+    </div>
+  </div>
+
+  <!-- 2. ADMIN WELCOME SPLASH -->
+  <div id="welcomeSplash">
+    <div class="glitch-title" id="welcomeText">ACCESS GRANTED</div>
+    <div style="color:#7ce8ff; margin-top:10px; font-size:0.85rem;">LOADING NEURAL OPTICS & SATELLITE GPS...</div>
+  </div>
+
+  <!-- 3. STEALTH BLACKOUT SCREEN -->
+  <div id="stealthScreen">
+    <div id="stealthClock">00:00</div>
+    <div style="font-size:0.7rem; color:#181818; margin-top:6px;">STANDBY</div>
+    <button id="stealthUnlock" onclick="toggleStealth(false)">TAP TO UNLOCK HUD</button>
+  </div>
+
+  <!-- 4. MAIN HACKER LAB COMMAND CENTER -->
+  <div class="container" id="mainLab">
+    <div class="top-bar">
+      <h1>⚡ CYBER-LAB // <span id="adminTag">BOSS</span></h1>
+      <div class="top-actions">
+        <button class="ctrl active-cyan" id="soundBtn" onclick="toggleSound()" style="padding:4px 8px;">🔊 SOUND: ON</button>
+        <span class="badge" id="aiBadge">LOADING AI...</span>
+      </div>
+    </div>
+
+    <!-- CAMERA VIEWPORT -->
+    <div class="cam-wrap">
+      <video id="cam" autoplay playsinline muted></video>
+      <canvas id="hud"></canvas>
+      <div class="hud-top">
+        <span id="hudClock">SYS: 00:00:00</span>
+        <span id="hudTargets">TARGETS: 0</span>
+      </div>
+      <div class="hud-bottom">
+        <span id="hudActivity">ACTIVITY: STANDBY</span>
+        <span id="hudGpsMini">GPS: SEARCHING...</span>
+      </div>
+      <div class="alert-banner" id="alertBanner">⚠️ ALERT // TARGET LOGGED</div>
+    </div>
+
+    <!-- MAIN CONTROLS -->
+    <div class="btn-grid">
+      <button class="ctrl primary" onclick="startCamera()">▶ START CAM</button>
+      <button class="ctrl" onclick="switchCamera()">🔄 FLIP CAM</button>
+      <button class="ctrl" id="trapBtn" onclick="toggleTrap()">🚨 AUTO-TRAP: OFF</button>
+      <button class="ctrl" onclick="captureEvidence('MANUAL')">📸 FULL CAPTURE</button>
+      <button class="ctrl" id="qrBtn" onclick="toggleQR()">🔍 QR X-RAY: OFF</button>
+      <button class="ctrl" id="micBtn" onclick="toggleMicTrap()">🎙️ NOISE TRAP: OFF</button>
+      <button class="ctrl" onclick="refreshGPS()">📍 SYNC GPS</button>
+      <button class="ctrl" onclick="toggleStealth(true)">🕶️ STEALTH LOCK</button>
+    </div>
+
+    <!-- TACTICAL VISION MODES -->
+    <div class="vision-bar">
+      <button class="ctrl active-cyan" onclick="setVision('normal', this)">NORMAL</button>
+      <button class="ctrl" onclick="setVision('night', this)">NIGHT VISION</button>
+      <button class="ctrl" onclick="setVision('thermal', this)">THERMAL</button>
+      <button class="ctrl" onclick="setVision('xray', this)">X-RAY</button>
+    </div>
+
+    <!-- LIVE QR RESULT -->
+    <div class="qr-banner" id="qrResult"></div>
+
+    <!-- INTEL TELEMETRY PANELS -->
+    <div class="intel-grid">
+      <div class="intel-card">
+        <div class="intel-title">🎯 LIVE TARGET & ACTIVITY INTEL</div>
+        <div>Status: <b id="intelState">Camera Offline</b></div>
+        <div>Behavior: <b id="intelBehavior">--</b></div>
+        <div>Detected Items: <b id="intelObjects">None</b></div>
+        <div>Room Audio: <b id="intelAudio">Muted / Off</b></div>
+      </div>
+
+      <div class="intel-card">
+        <div class="intel-title cyan">🛰️ GPS LOCATION & TELEMETRY</div>
+        <div>Coords: <b id="gpsCoords">Waiting for GPS permission...</b></div>
+        <div>Accuracy: <b id="gpsAcc">--</b> | Speed: <b id="gpsSpeed">--</b></div>
+        <div>Device: <b id="devBattery">Battery: Checking...</b></div>
+        <a class="map-link" id="gmapLink" href="#" target="_blank" style="display:none;">🗺️ OPEN LIVE GOOGLE MAP</a>
+      </div>
+    </div>
+
+    <!-- CAPTURED EVIDENCE VAULT -->
+    <div class="vault-head">
+      <span>📁 FORENSIC EVIDENCE VAULT (PHOTO + REPORT)</span>
+      <span id="captureCount">Total: 0</span>
+    </div>
+    <div class="vault" id="vault"></div>
+  </div>
+
+  <script>
+    // ================= CONFIG (YAHAN ID/PASS BADAL SAKTE HO) =================
+    const VALID_USER = 'boss';
+    const VALID_PASS = '1234';
+    let adminName = 'BOSS';
+
+    // ================= BOOT SEQUENCE =================
+    const bootLines = [
+      '> BOOTING CYBER-LAB KERNEL v2.0...',
+      '> LOADING TENSORFLOW VISION ENGINE...',
+      '> ENCRYPTING LOCAL VAULT STORAGE...',
+      '> READY FOR ADMIN AUTHENTICATION.'
+    ];
+    let bootIdx = 0;
+    const bootEl = document.getElementById('bootLogs');
+    const bootTimer = setInterval(() => {
+      if (bootIdx < bootLines.length) {
+        bootEl.innerHTML += bootLines[bootIdx] + '<br>';
+        bootIdx++;
+      } else {
+        clearInterval(bootTimer);
+      }
+    }, 350);
+
+    document.getElementById('loginPass').addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') attemptLogin();
+    });
+
+    function attemptLogin() {
+      const u = document.getElementById('loginUser').value.trim().toLowerCase();
+      const p = document.getElementById('loginPass').value.trim();
+
+      if (u === VALID_USER && p === VALID_PASS) {
+        adminName = u.toUpperCase();
+        document.getElementById('adminTag').innerText = adminName;
+        document.getElementById('loginGate').style.display = 'none';
+
+        const splash = document.getElementById('welcomeSplash');
+        document.getElementById('welcomeText').innerText = `WELCOME ADMIN // ${adminName}`;
+        splash.style.display = 'flex';
+
+        speakJarvis(`Access granted. Welcome back ${adminName}. Cyber lab systems online.`);
+
+        setTimeout(() => {
+          splash.style.display = 'none';
+          document.getElementById('mainLab').style.display = 'block';
+          initSystem();
+        }, 1600);
+      } else {
+        document.getElementById('loginErr').style.display = 'block';
+      }
+    }
+
+    // ================= GLOBAL STATE =================
+    let model = null;
+    let stream = null;
+    let facingMode = 'environment';
+    let isRunning = false;
+    let soundEnabled = true;
+    let trapArmed = false;
+    let qrMode = false;
+    let micArmed = false;
+    let lastTrapTime = 0;
+    let totalCaptures = 0;
+    let currentFilter = 'normal';
+    let audioCtx = null;
+    let prevPersonBox = null;
+
+    // Live Intel Data Object
+    let intelData = {
+      lat: null, lng: null, acc: null, speed: null,
+      mapUrl: 'Not Available',
+      behavior: 'Standby',
+      objects: 'None',
+      battery: 'Unknown'
+    };
+
+    const video = document.getElementById('cam');
+    const canvas = document.getElementById('hud');
+    const ctx = canvas.getContext('2d');
+
+    // Clock Update
+    setInterval(() => {
+      const now = new Date();
+      document.getElementById('hudClock').innerText = 'SYS: ' + now.toLocaleTimeString();
+      document.getElementById('stealthClock').innerText = now.toTimeString().slice(0, 5);
+    }, 1000);
+
+    function initSystem() {
+      loadAI();
+      refreshGPS();
+      initBattery();
+    }
+
+    // ================= SOUND & VOICE CONTROL =================
+    function toggleSound() {
+      soundEnabled = !soundEnabled;
+      const btn = document.getElementById('soundBtn');
+      btn.innerText = soundEnabled ? '🔊 SOUND: ON' : '🔇 SOUND: OFF';
+      btn.classList.toggle('active-cyan', soundEnabled);
+      if (!soundEnabled && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    }
+
+    function speakJarvis(text) {
+      if (!soundEnabled || !('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.rate = 1.05;
+      utter.pitch = 0.9;
+      window.speechSynthesis.speak(utter);
+    }
+
+    function playSiren() {
+      if (!soundEnabled) return;
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(850, audioCtx.currentTime);
+      osc.frequency.setValueAtTime(1250, audioCtx.currentTime + 0.14);
+      gain.gain.setValueAtTime(0.22, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.35);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.35);
+    }
+
+    // ================= AI ENGINE =================
+    async function loadAI() {
+      try {
+        model = await cocoSsd.load({ base: 'lite_mobilenet_v2' });
+        const badge = document.getElementById('aiBadge');
+        badge.innerText = 'AI ARMED ✔';
+        badge.classList.add('ready');
+      } catch (e) {
+        document.getElementById('aiBadge').innerText = 'AI OFFLINE';
+      }
+    }
+
+    async function startCamera() {
+      if (stream) stream.getTracks().forEach(t => t.stop());
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: facingMode },
+          audio: false
+        });
+        video.srcObject = stream;
+        video.onloadedmetadata = () => {
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+          isRunning = true;
+          document.getElementById('intelState').innerText = 'Live Optics Active';
+          detectLoop();
+        };
+      } catch (err) {
+        alert('Camera permission allow karo boss: ' + err.message);
+      }
+    }
+
+    function switchCamera() {
+      facingMode = facingMode === 'environment' ? 'user' : 'environment';
+      if (isRunning) startCamera();
+    }
+
+    function setVision(mode, el) {
+      currentFilter = mode;
+      video.className = 'filter-' + mode;
+      document.querySelectorAll('.vision-bar button').forEach(b => b.classList.remove('active-cyan'));
+      el.classList.add('active-cyan');
+    }
+
+    function toggleTrap() {
+      trapArmed = !trapArmed;
+      const btn = document.getElementById('trapBtn');
+      btn.innerText = trapArmed ? '🚨 AUTO-TRAP: ON' : '🚨 AUTO-TRAP: OFF';
+      btn.classList.toggle('active-red', trapArmed);
+      if (trapArmed) speakJarvis('Intruder auto trap armed.');
+    }
+
+    function toggleQR() {
+      qrMode = !qrMode;
+      const btn = document.getElementById('qrBtn');
+      btn.innerText = qrMode ? '🔍 QR X-RAY: ON' : '🔍 QR X-RAY: OFF';
+      btn.classList.toggle('active-cyan', qrMode);
+      if (!qrMode) document.getElementById('qrResult').style.display = 'none';
+    }
+
+    function toggleStealth(enable) {
+      document.getElementById('stealthScreen').style.display = enable ? 'flex' : 'none';
+    }
+
+    // ================= ROOM NOISE TRIGGER =================
+    let micStream = null, micAnalyser = null;
+    async function toggleMicTrap() {
+      const btn = document.getElementById('micBtn');
+      if (micArmed) {
+        micArmed = false;
+        if (micStream) micStream.getTracks().forEach(t => t.stop());
+        btn.innerText = '🎙️ NOISE TRAP: OFF';
+        btn.classList.remove('active-red');
+        document.getElementById('intelAudio').innerText = 'Off';
+        return;
+      }
+      try {
+        micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const src = audioCtx.createMediaStreamSource(micStream);
+        micAnalyser = audioCtx.createAnalyser();
+        micAnalyser.fftSize = 512;
+        src.connect(micAnalyser);
+        micArmed = true;
+        btn.innerText = '🎙️ NOISE TRAP: ON';
+        btn.classList.add('active-red');
+        monitorNoise();
+      } catch (e) {
+        alert('Mic permission allow karo boss!');
+      }
+    }
+
+    function monitorNoise() {
+      if (!micArmed) return;
+      const data = new Uint8Array(micAnalyser.frequencyBinCount);
+      micAnalyser.getByteFrequencyData(data);
+      const avg = data.reduce((a, b) => a + b, 0) / data.length;
+      document.getElementById('intelAudio').innerText = `Level: ${Math.round(avg)} dB`;
+
+      if (avg > 45 && isRunning) {
+        triggerAutoAlert('NOISE_SPIKE', 'Loud sound detected in room!');
+      }
+      requestAnimationFrame(monitorNoise);
+    }
+
+    // ================= DETECTION & ACTIVITY LOOP =================
+    const offCanvas = document.createElement('canvas');
+    const offCtx = offCanvas.getContext('2d');
+
+    async function detectLoop() {
+      if (!isRunning) return;
+
+      if (video.readyState === 4) {
+        // QR Code X-Ray Scan
+        if (qrMode && typeof jsQR !== 'undefined') {
+          offCanvas.width = video.videoWidth;
+          offCanvas.height = video.videoHeight;
+          offCtx.drawImage(video, 0, 0, offCanvas.width, offCanvas.height);
+          const imgData = offCtx.getImageData(0, 0, offCanvas.width, offCanvas.height);
+          const code = jsQR(imgData.data, imgData.width, imgData.height);
+          if (code && code.data) {
+            const qrBox = document.getElementById('qrResult');
+            qrBox.style.display = 'block';
+            qrBox.innerHTML = `🔍 <b>DECODED QR DATA:</b> <span style="color:#fff;">${code.data}</span>`;
+          }
+        }
+
+        // AI Object & Activity Detection
+        if (model) {
+          const predictions = await model.detect(video);
+          processHUD(predictions);
+        }
+      }
+      requestAnimationFrame(detectLoop);
+    }
+
+    function processHUD(predictions) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Crosshair
+      const cx = canvas.width / 2, cy = canvas.height / 2;
+      ctx.strokeStyle = 'rgba(0, 255, 204, 0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(cx - 22, cy); ctx.lineTo(cx + 22, cy);
+      ctx.moveTo(cx, cy - 22); ctx.lineTo(cx, cy + 22);
+      ctx.stroke();
+
+      let persons = [];
+      let objectNames = [];
+
+      predictions.forEach(p => {
+        if (p.score < 0.55) return;
+        const [x, y, w, h] = p.bbox;
+        const isPerson = p.class === 'person';
+
+        if (isPerson) persons.push(p.bbox);
+        else objectNames.push(p.class.toUpperCase());
+
+        const color = isPerson ? '#ff3b6b' : '#00ffcc';
+        const label = `${p.class.toUpperCase()} [${Math.round(p.score * 100)}%]`;
+
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 3;
+        ctx.strokeRect(x, y, w, h);
+
+        ctx.fillStyle = color;
+        const tw = ctx.measureText(label).width + 10;
+        ctx.fillRect(x, y > 22 ? y - 22 : y, tw, 20);
+        ctx.fillStyle = '#000';
+        ctx.font = 'bold 13px Courier New';
+        ctx.fillText(label, x + 5, y > 22 ? y - 7 : y + 14);
+      });
+
+      document.getElementById('hudTargets').innerText = `TARGETS: ${persons.length + objectNames.length}`;
+
+      // Activity Analysis ("Kya Kar Raha Hai")
+      let activityText = 'Area Clear / No Subject';
+      if (persons.length > 0) {
+        const box = persons[0];
+        let motionState = 'Stationary / Standing';
+        if (prevPersonBox) {
+          const dx = Math.abs(box[0] - prevPersonBox[0]);
+          const dy = Math.abs(box[1] - prevPersonBox[1]);
+          if (dx > 12 || dy > 12) motionState = 'Moving / Active';
+        }
+        prevPersonBox = box;
+
+        const gear = objectNames.length > 0 ? ` with [${[...new Set(objectNames)].join(', ')}]` : '';
+        activityText = `${persons.length} Person(s) - ${motionState}${gear}`;
+      } else {
+        prevPersonBox = null;
+      }
+
+      const uniqueObjs = objectNames.length > 0 ? [...new Set(objectNames)].join(', ') : 'None';
+      intelData.behavior = activityText;
+      intelData.objects = uniqueObjs;
+
+      document.getElementById('hudActivity').innerText = `ACT: ${activityText.slice(0, 34)}`;
+      document.getElementById('intelBehavior').innerText = activityText;
+      document.getElementById('intelObjects').innerText = uniqueObjs;
+
+      // Auto-Trap Trigger
+      if (trapArmed && persons.length > 0) {
+        triggerAutoAlert('INTRUDER', `Alert ${adminName}, human target detected.`);
+      }
+    }
+
+    function triggerAutoAlert(tag, voiceMsg) {
+      const now = Date.now();
+      if (now - lastTrapTime < 4000) return;
+      lastTrapTime = now;
+
+      playSiren();
+      speakJarvis(voiceMsg);
+      captureEvidence(tag);
+
+      const banner = document.getElementById('alertBanner');
+      banner.innerText = `⚠️ ${tag} DETECTED // EVIDENCE LOGGED`;
+      banner.style.display = 'block';
+      setTimeout(() => { banner.style.display = 'none'; }, 2200);
+    }
+
+    // ================= GPS & DEVICE TELEMETRY =================
+    function refreshGPS() {
+      if (!('geolocation' in navigator)) {
+        document.getElementById('gpsCoords').innerText = 'GPS Not Supported';
+        return;
+      }
+      navigator.geolocation.watchPosition(
+        (pos) => {
+          const lat = pos.coords.latitude.toFixed(6);
+          const lng = pos.coords.longitude.toFixed(6);
+          const acc = Math.round(pos.coords.accuracy) + 'm';
+          const spd = pos.coords.speed ? (pos.coords.speed * 3.6).toFixed(1) + ' km/h' : '0 km/h';
+          const mapUrl = `https://www.google.com/maps?q=${lat},${lng}`;
+
+          intelData.lat = lat;
+          intelData.lng = lng;
+          intelData.acc = acc;
+          intelData.speed = spd;
+          intelData.mapUrl = mapUrl;
+
+          document.getElementById('gpsCoords').innerText = `${lat}, ${lng}`;
+          document.getElementById('gpsAcc').innerText = acc;
+          document.getElementById('gpsSpeed').innerText = spd;
+          document.getElementById('hudGpsMini').innerText = `GPS: ${lat}, ${lng}`;
+
+          const link = document.getElementById('gmapLink');
+          link.href = mapUrl;
+          link.style.display = 'inline-block';
+        },
+        (err) => {
+          document.getElementById('gpsCoords').innerText = 'Location Permission Off';
+        },
+        { enableHighAccuracy: true, maximumAge: 5000 }
+      );
+    }
+
+    function initBattery() {
+      if ('getBattery' in navigator) {
+        navigator.getBattery().then(bat => {
+          const updateBat = () => {
+            const pct = Math.round(bat.level * 100) + '%';
+            const chg = bat.charging ? 'Charging' : 'Discharging';
+            intelData.battery = `${pct} (${chg})`;
+            document.getElementById('devBattery').innerText = `Battery: ${pct} [${chg}]`;
+          };
+          updateBat();
+          bat.addEventListener('levelchange', updateBat);
+          bat.addEventListener('chargingchange', updateBat);
+        });
+      } else {
+        document.getElementById('devBattery').innerText = `Online: ${navigator.onLine ? 'Yes' : 'No'}`;
+      }
+    }
+
+    // ================= FULL EVIDENCE CAPTURE (PHOTO + TXT REPORT) =================
+    function captureEvidence(tag) {
+      if (!isRunning) return alert('Pehle START CAM dabao boss!');
+
+      const snap = document.createElement('canvas');
+      snap.width = video.videoWidth;
+      snap.height = video.videoHeight;
+      const sCtx = snap.getContext('2d');
+
+      const filterMap = {
+        normal: 'none',
+        night: 'brightness(1.4) contrast(1.5) sepia(1) hue-rotate(70deg) saturate(3.2)',
+        thermal: 'invert(1) hue-rotate(180deg) saturate(4) contrast(1.4)',
+        xray: 'grayscale(1) invert(1) contrast(2)'
+      };
+      sCtx.filter = filterMap[currentFilter] || 'none';
+      sCtx.drawImage(video, 0, 0, snap.width, snap.height);
+      sCtx.filter = 'none';
+      sCtx.drawImage(canvas, 0, 0);
+
+      const now = new Date();
+      const timeStr = now.toLocaleString();
+      const locStamp = intelData.lat ? `${intelData.lat}, ${intelData.lng}` : 'GPS_UNAVAILABLE';
+
+      // Watermark Strip
+      sCtx.fillStyle = 'rgba(0,0,0,0.78)';
+      sCtx.fillRect(0, snap.height - 34, snap.width, 34);
+      sCtx.fillStyle = '#00ffcc';
+      sCtx.font = 'bold 12px Courier New';
+      sCtx.fillText(`[${tag}] ${timeStr} | GPS: ${locStamp}`, 8, snap.height - 12);
+
+      const imgUrl = snap.toDataURL('image/png');
+      const caseId = 'CASE_' + Date.now();
+
+      // Build Forensic Text Report
+      const reportText = [
+        '================================================',
+        '       CYBER-LAB FORENSIC INCIDENT REPORT       ',
+        '================================================',
+        `CASE ID       : ${caseId}`,
+        `TRIGGER TYPE  : ${tag}`,
+        `ADMIN OPERATOR: ${adminName}`,
+        `DATE & TIME   : ${timeStr}`,
+        '------------------------------------------------',
+        '1. TARGET ACTIVITY INTEL:',
+        `   Behavior   : ${intelData.behavior}`,
+        `   Objects    : ${intelData.objects}`,
+        '------------------------------------------------',
+        '2. GPS & LOCATION DATA:',
+        `   Latitude   : ${intelData.lat || 'N/A'}`,
+        `   Longitude  : ${intelData.lng || 'N/A'}`,
+        `   Accuracy   : ${intelData.acc || 'N/A'}`,
+        `   Google Map : ${intelData.mapUrl}`,
+        '------------------------------------------------',
+        '3. DEVICE TELEMETRY:',
+        `   Battery    : ${intelData.battery}`,
+        `   Network    : ${navigator.onLine ? 'ONLINE' : 'OFFLINE'}`,
+        `   Platform   : ${navigator.platform}`,
+        '================================================'
+      ].join('\n');
+
+      const reportBlob = new Blob([reportText], { type: 'text/plain' });
+      const reportUrl = URL.createObjectURL(reportBlob);
+
+      totalCaptures++;
+      document.getElementById('captureCount').innerText = `Total: ${totalCaptures}`;
+
+      const card = document.createElement('div');
+      card.className = 'snap-card';
+      card.innerHTML = `
+        <img src="${imgUrl}" />
+        <div class="snap-meta">
+          <b>${tag}</b> • ${now.toLocaleTimeString()}<br>
+          ${intelData.behavior.slice(0, 28)}<br>
+          GPS: ${locStamp}
+        </div>
+        <div class="snap-actions">
+          <a href="${imgUrl}" download="${caseId}.png">⬇ PHOTO</a>
+          <a href="${reportUrl}" download="${caseId}_REPORT.txt">📄 REPORT</a>
+        </div>
+      `;
+      document.getElementById('vault').prepend(card);
+    }
+  </script>
+</body>
+</html>
